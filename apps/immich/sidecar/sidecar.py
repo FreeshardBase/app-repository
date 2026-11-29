@@ -236,6 +236,7 @@ def _reconcile_oauth(headers: dict) -> None:
         "clientSecret": OIDC_CLIENT_SECRET,
         "autoRegister": False,
         "autoLaunch": True,
+        "buttonText": "Login with Shard",
     })
     if desired == current:
         log.info("OIDC system-config already matches desired; nothing to do")

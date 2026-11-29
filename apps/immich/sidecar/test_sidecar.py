@@ -289,6 +289,7 @@ class ReconcileTest(unittest.TestCase):
             "enabled": True, "issuerUrl": "https://idp.shard.example",
             "clientId": "cid", "clientSecret": "csecret",
             "autoRegister": False, "autoLaunch": True,
+            "buttonText": "Login with Shard",
         })
         self.wire(backend)
         sidecar.reconcile()
@@ -358,6 +359,7 @@ class ReconcileTest(unittest.TestCase):
         # The confidential-client secret is the credential sign-in depends on;
         # assert it is pushed, not just the non-secret fields.
         self.assertEqual(backend.system_config["oauth"]["clientSecret"], "csecret")
+        self.assertEqual(backend.system_config["oauth"]["buttonText"], "Login with Shard")
 
     def test_oauth_not_rewritten_when_already_correct(self):
         backend = FakeImmich(
@@ -369,6 +371,7 @@ class ReconcileTest(unittest.TestCase):
             "enabled": True, "issuerUrl": "https://idp.shard.example",
             "clientId": "cid", "clientSecret": "csecret",
             "autoRegister": False, "autoLaunch": True,
+            "buttonText": "Login with Shard",
         })
         self.wire(backend)
         sidecar.reconcile()
