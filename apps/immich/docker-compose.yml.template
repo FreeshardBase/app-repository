@@ -155,7 +155,7 @@ services:
   # owner's first OIDC login. See apps/immich/sidecar/.
   immich-sidecar:
     container_name: immich_sidecar
-    image: ghcr.io/freeshardbase/immich-sidecar:0.1.0
+    image: ghcr.io/freeshardbase/immich-sidecar:0.1.1
     restart: always
     depends_on:
       immich-server:
