@@ -57,7 +57,7 @@ services:
 
   librechat-meilisearch:
     restart: always
-    image: getmeili/meilisearch:v1.12.3
+    image: getmeili/meilisearch:v1.58.0
     container_name: librechat-meilisearch
     environment:
       - MEILI_NO_ANALYTICS=true
