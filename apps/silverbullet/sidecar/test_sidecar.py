@@ -1,12 +1,18 @@
-"""Tests for the SilverBullet owner-provisioning sidecar.
+"""Tests for the SilverBullet provisioning sidecar.
 
 Run: python3 -m unittest -v (from this directory).
 
 Each test drives reconcile() against a fake that models SilverBullet 3.0.1's
-Dashboard login and admin users API (status codes and body shapes as observed
-against the real server) plus core's owner endpoint, then asserts the side
-effects a real pass would produce.
+setup API, Dashboard login and admin users API (status codes and body shapes
+as observed against the real server) plus core's owner endpoint, with a temp
+directory standing in for the data folder, then asserts the side effects a
+real pass would produce.
 """
+import json
+import os
+import shutil
+import stat
+import tempfile
 import unittest
 import urllib.parse
 
@@ -14,14 +20,49 @@ import sidecar
 
 PROVIDER = "3495addc-c58b-4245-89ac-ca34a083f327"
 SYSTEM_PW = "syssecret"
+OIDC = {
+    "OIDC_ISSUER": "https://abc123.freeshard.cloud/core/public/oidc",
+    "OIDC_CLIENT_ID": "cid_8f3kq2",
+    "OIDC_CLIENT_SECRET": "sec_Zx81mQ",
+    "CENTRAL_ORIGIN": "https://silverbullet.abc123.freeshard.cloud",
+    "BUTTON_LABEL": "Login with Shard",
+}
+
+
+def read_json(path):
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return json.load(f)
+
+
+def expected_auth(**overrides):
+    active = {
+        "providerId": PROVIDER,
+        "issuer": OIDC["OIDC_ISSUER"],
+        "centralOrigin": OIDC["CENTRAL_ORIGIN"],
+        "clientId": OIDC["OIDC_CLIENT_ID"],
+        "clientSecret": OIDC["OIDC_CLIENT_SECRET"],
+        "workspaceDomain": "",
+        "buttonLabel": "Login with Shard",
+    }
+    active.update(overrides)
+    return {"revision": 1, "enabled": True, "active": active, "draft": None, "testedRevision": None}
 
 
 class FakeSilverBullet:
-    """Minimal model of SilverBullet's /.dashboard/api + core's /internal/owner."""
+    """Minimal model of SilverBullet's /.setup/api + /.dashboard/api + core's /internal/owner."""
 
-    def __init__(self, owner_email, owner_status=200, users=None):
+    def __init__(self, owner_email, owner_status=200, users=None, data_dir=None,
+                 setup_mode=False, complete_status=200, stays_in_setup=False):
         self.owner_email = owner_email
         self.owner_status = owner_status
+        self.data_dir = data_dir
+        self.setup_mode = setup_mode
+        self.complete_status = complete_status
+        self.stays_in_setup = stays_in_setup
+        # authentication.json as it was on disk when setup completed
+        self.auth_at_complete = "not called"
         # username -> user JSON as GET /users/{name} returns it
         self.users = users or {}
         self.sessions = set()
@@ -38,6 +79,26 @@ class FakeSilverBullet:
                 return self.owner_status, None, None
             return 200, {"id": 1, "username": "max", "display_name": "Max",
                          "email": self.owner_email}, None
+
+        if url.endswith("/.setup/api/status"):
+            if self.setup_mode:
+                return 200, {"root": "/data"}, None
+            return 302, None, None
+
+        if url.endswith("/.setup/api/complete"):
+            if not self.setup_mode:
+                return 302, None, None
+            path = os.path.join(self.data_dir, "authentication.json")
+            self.auth_at_complete = read_json(path)
+            if self.complete_status != 200:
+                return self.complete_status, {"errors": [{"field": "", "message": "boom"}]}, None
+            if payload != {"adminUsername": "freeshard-system", "adminPassword": SYSTEM_PW,
+                           "space": {"name": "Notes", "prefix": "/"}}:
+                return 400, {"errors": [{"field": "", "message": f"unexpected {payload!r}"}]}, None
+            with open(os.path.join(self.data_dir, "users.json"), "w") as f:
+                f.write("{}")
+            self.setup_mode = self.stays_in_setup
+            return 200, {"status": "ok"}, None
 
         if url.endswith("/.dashboard/api/login"):
             if payload == {"username": "freeshard-system", "password": SYSTEM_PW}:
@@ -88,18 +149,38 @@ def sso_user(email, identity=None, provider=PROVIDER):
     return {"admin": True, "disabled": False, "loginMethod": "sso", "sso": sso, "tokens": {}}
 
 
-class ReconcileTest(unittest.TestCase):
+class SidecarTestCase(unittest.TestCase):
     def setUp(self):
+        self.data = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.data)
         for name, value in {"SYSTEM_PASSWORD": SYSTEM_PW, "PROVIDER_ID": PROVIDER,
-                            "OWNER_USERNAME": "owner"}.items():
+                            "OWNER_USERNAME": "owner", "SPACE_NAME": "Notes",
+                            "DATA_DIR": self.data, **OIDC}.items():
             self.patch(name, value)
+        # A configured folder unless a test says otherwise.
+        self.put("users.json", "{}")
 
     def patch(self, name, value):
         original = getattr(sidecar, name)
         self.addCleanup(setattr, sidecar, name, original)
         setattr(sidecar, name, value)
 
+    def put(self, name, content):
+        with open(os.path.join(self.data, name), "w") as f:
+            f.write(content)
+
+    def auth_file(self):
+        return read_json(os.path.join(self.data, "authentication.json"))
+
+    def auth_bytes(self):
+        path = os.path.join(self.data, "authentication.json")
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as f:
+            return f.read()
+
     def run_pass(self, backend, session=None):
+        backend.data_dir = self.data
         self.patch("_api", backend.api)
         session = session or sidecar.Session()
         sidecar.reconcile(session)
@@ -108,6 +189,8 @@ class ReconcileTest(unittest.TestCase):
     def writes(self, backend):
         return [c for c in backend.calls if c[0] in ("POST", "DELETE") and "/admin/" in c[1]]
 
+
+class ReconcileTest(SidecarTestCase):
     def test_fresh_install_creates_owner_as_sso_admin(self):
         backend = FakeSilverBullet(owner_email="Max@Example.COM")
         self.run_pass(backend)
@@ -188,6 +271,159 @@ class ReconcileTest(unittest.TestCase):
         self.run_pass(backend, session)
         self.assertEqual(backend.logins, 2)
         self.assertEqual(backend.users["owner"]["sso"]["expectedEmail"], "new@example.com")
+
+
+class AuthFileTest(SidecarTestCase):
+    """Step 1 in a configured folder, SilverBullet in normal mode."""
+
+    def test_written_when_missing(self):
+        with self.assertLogs("silverbullet-sidecar", "INFO") as logs:
+            self.run_pass(FakeSilverBullet(owner_email=None))
+        self.assertEqual(self.auth_file(), expected_auth())
+        mode = os.stat(os.path.join(self.data, "authentication.json")).st_mode
+        self.assertEqual(stat.S_IMODE(mode), 0o600)
+        self.assertTrue(any("reads it at its next start" in line for line in logs.output), logs.output)
+        # No temp file left behind.
+        self.assertEqual(sorted(os.listdir(self.data)), ["authentication.json", "users.json"])
+
+    def test_untouched_when_equal(self):
+        # Same content, different formatting: compared as JSON, not as bytes.
+        original = json.dumps(expected_auth(), separators=(",", ":")).encode()
+        self.put("authentication.json", original.decode())
+        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.assertEqual(self.auth_bytes(), original)
+
+    def test_rewritten_when_different(self):
+        self.put("authentication.json", json.dumps(expected_auth(clientSecret="old-secret")))
+        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.assertEqual(self.auth_file(), expected_auth())
+
+    def test_rewritten_when_corrupt(self):
+        self.put("authentication.json", "{not json")
+        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.assertEqual(self.auth_file(), expected_auth())
+
+    def test_unusable_oidc_values_never_write(self):
+        cases = {
+            "http issuer (disable_ssl dev shard)": {"OIDC_ISSUER": "http://abc123.freeshard.cloud/core/public/oidc"},
+            "empty issuer": {"OIDC_ISSUER": ""},
+            "issuer with query": {"OIDC_ISSUER": "https://abc123.freeshard.cloud/oidc?x=1"},
+            "issuer with fragment": {"OIDC_ISSUER": "https://abc123.freeshard.cloud/oidc#x"},
+            "issuer with credentials": {"OIDC_ISSUER": "https://u:p@abc123.freeshard.cloud/oidc"},
+            "issuer with bad port": {"OIDC_ISSUER": "https://abc123.freeshard.cloud:99999/oidc"},
+            "http central origin": {"CENTRAL_ORIGIN": "http://silverbullet.abc123.freeshard.cloud"},
+            "central origin with path": {"CENTRAL_ORIGIN": "https://silverbullet.abc123.freeshard.cloud/x"},
+            "empty client id": {"OIDC_CLIENT_ID": ""},
+            "blank client secret": {"OIDC_CLIENT_SECRET": "  "},
+            "empty provider id": {"PROVIDER_ID": ""},
+            "empty button label": {"BUTTON_LABEL": ""},
+        }
+        existing = json.dumps(expected_auth(clientSecret="previous"))
+        for label, overrides in cases.items():
+            for start in (None, existing):
+                with self.subTest(label, existing_file=start is not None):
+                    path = os.path.join(self.data, "authentication.json")
+                    if start is None:
+                        if os.path.exists(path):
+                            os.unlink(path)
+                    else:
+                        self.put("authentication.json", start)
+                    for name, value in overrides.items():
+                        self.patch(name, value)
+                    with self.assertLogs("silverbullet-sidecar", "ERROR"):
+                        self.run_pass(FakeSilverBullet(owner_email=None))
+                    self.assertEqual(self.auth_bytes(), None if start is None else start.encode())
+                    for name in overrides:
+                        self.patch(name, OIDC.get(name, PROVIDER))
+
+    def test_https_central_origin_with_trailing_slash_is_accepted(self):
+        self.patch("CENTRAL_ORIGIN", OIDC["CENTRAL_ORIGIN"] + "/")
+        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.assertEqual(self.auth_file(), expected_auth(centralOrigin=OIDC["CENTRAL_ORIGIN"] + "/"))
+
+
+class SetupTest(SidecarTestCase):
+    """Step 2: a fresh data folder, SilverBullet in setup mode."""
+
+    def setUp(self):
+        super().setUp()
+        os.unlink(os.path.join(self.data, "users.json"))
+
+    def test_setup_completes_after_the_auth_file_is_written(self):
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=True)
+        self.run_pass(backend)
+        # SilverBullet saw the finished file at the moment setup completed.
+        self.assertEqual(backend.auth_at_complete, expected_auth())
+        urls = [c[1].split(":3000", 1)[-1] for c in backend.calls]
+        self.assertLess(urls.index("/.setup/api/complete"), urls.index("/.dashboard/api/login"))
+        self.assertFalse(backend.setup_mode)
+        self.assertEqual(backend.users["owner"]["sso"]["expectedEmail"], "max@example.com")
+
+    def test_setup_not_called_outside_setup_mode(self):
+        self.put("users.json", "{}")
+        backend = FakeSilverBullet(owner_email="max@example.com")
+        self.run_pass(backend)
+        self.assertEqual(backend.auth_at_complete, "not called")
+        self.assertNotIn("/.setup/api/complete", " ".join(c[1] for c in backend.calls))
+
+    def test_setup_completes_without_an_auth_file_when_oidc_unusable(self):
+        self.patch("OIDC_ISSUER", "http://abc123.freeshard.cloud/core/public/oidc")
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=True)
+        self.run_pass(backend)
+        self.assertIsNone(backend.auth_at_complete)
+        self.assertIsNone(self.auth_file())
+        self.assertIn("owner", backend.users)
+
+    def test_failed_setup_removes_the_auth_file_again(self):
+        # Left alone in an unconfigured folder, it would boot SilverBullet's
+        # next start into the migration flow.
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=True, complete_status=500)
+        with self.assertRaises(RuntimeError):
+            self.run_pass(backend)
+        self.assertEqual(backend.auth_at_complete, expected_auth())
+        self.assertEqual(os.listdir(self.data), [])
+        self.assertEqual(backend.users, {})
+
+    def test_setup_rejected_because_someone_finished_the_wizard_keeps_the_file(self):
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=True, complete_status=400)
+        # The wizard was completed between our status check and our complete.
+        self.put("users.json", "{}")
+        with self.assertRaises(RuntimeError):
+            self.run_pass(backend)
+        self.assertEqual(self.auth_file(), expected_auth())
+
+    def test_server_stuck_in_setup_after_complete_is_a_failure(self):
+        self.patch("SETUP_SWAP_TIMEOUT_SECONDS", -1)
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=True, stays_in_setup=True)
+        with self.assertRaises(RuntimeError):
+            self.run_pass(backend)
+        self.assertEqual(backend.logins, 0)
+
+    def test_stranded_auth_file_in_migration_mode_is_removed(self):
+        self.put("authentication.json", json.dumps(expected_auth()))
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=False)
+        with self.assertRaises(RuntimeError):
+            self.run_pass(backend)
+        self.assertEqual(os.listdir(self.data), [])
+        self.assertEqual(backend.logins, 0)
+
+    def test_migration_mode_with_other_files_touches_nothing(self):
+        self.put("authentication.json", json.dumps(expected_auth(clientSecret="other")))
+        self.put("index.md", "# legacy space")
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=False)
+        with self.assertRaises(RuntimeError):
+            self.run_pass(backend)
+        self.assertEqual(sorted(os.listdir(self.data)), ["authentication.json", "index.md"])
+        self.assertEqual(self.auth_file(), expected_auth(clientSecret="other"))
+
+    def test_second_pass_after_setup_is_a_no_op(self):
+        backend = FakeSilverBullet(owner_email="max@example.com", setup_mode=True)
+        session = self.run_pass(backend)
+        before = self.auth_bytes()
+        backend.calls.clear()
+        self.run_pass(backend, session)
+        self.assertEqual(self.auth_bytes(), before)
+        self.assertEqual([c for c in backend.calls if c[0] in ("POST", "DELETE")], [])
 
 
 class NormalizeEmailTest(unittest.TestCase):
