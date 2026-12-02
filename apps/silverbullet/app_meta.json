@@ -1,0 +1,48 @@
+{
+  "v": "1.2",
+  "app_version": "3.0.1",
+  "name": "silverbullet",
+  "pretty_name": "SilverBullet",
+  "icon": "icon.png",
+  "homepage": "https://silverbullet.md",
+  "upstream_repo": "https://github.com/silverbulletmd/silverbullet",
+  "entrypoints": [
+    {
+      "container_name": "silverbullet",
+      "container_port": 3000,
+      "entrypoint_port": "http"
+    }
+  ],
+  "paths": {
+    "": {
+      "access": "private"
+    },
+    "/service_worker.js": {
+      "access": "public"
+    },
+    "/.client/": {
+      "access": "public"
+    }
+  },
+  "oidc": {
+    "redirect_uris": [
+      "https://silverbullet.{{ portal.domain }}/.auth/central/oidc/callback"
+    ]
+  },
+  "lifecycle": {
+    "always_on": false,
+    "idle_time_for_shutdown": 60
+  },
+  "store_info": {
+    "description_short": "A programmable, local-first Markdown notebook for your personal knowledge",
+    "description_long": [
+      "SilverBullet is a note-taking app for people who like to tinker. You write plain Markdown pages, link them with [[wiki links]], and they become a personal knowledge base that grows with you.",
+      "Pages are plain Markdown files on your shard, so your notes never get locked into a proprietary format. Objects in your pages (tasks, tagged items, page metadata) can be queried and rendered with embedded Lua, which turns your notes into dashboards, task lists and indexes that update themselves.",
+      "SilverBullet works in the browser and installs as a PWA. It keeps a copy of your space on the device, so it stays usable offline and syncs back when you reconnect."
+    ],
+    "hint": [
+      "Sign in with the \"Login with Shard\" button. Your SilverBullet account is created for the verified email address of your shard and is linked on the first sign-in."
+    ],
+    "is_featured": false
+  }
+}

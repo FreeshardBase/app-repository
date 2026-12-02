@@ -1,0 +1,139 @@
+networks:
+    portal:
+        external: true
+    silverbullet:
+
+services:
+    silverbullet:
+        restart: always
+        image: ghcr.io/silverbulletmd/silverbullet:3.0.1-slim
+        container_name: silverbullet
+        volumes:
+        - "{{ fs.app_data }}/data:/data"
+        environment:
+        # Freeshard ships SilverBullet updates through the app store; skip the daily phone-home.
+        - SB_UPDATE_CHECK=0
+        depends_on:
+            silverbullet-seed:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ["CMD", "curl", "-fs", "--max-time", "2", "http://localhost:3000/.instance"]
+            interval: 10s
+            timeout: 5s
+            retries: 30
+            start_period: 30s
+        networks:
+        - portal
+        - silverbullet
+
+    # One-shot pre-start seed. SilverBullet 3 keeps accounts, spaces and its
+    # sign-in provider in files under the data folder, and two of them can only
+    # be set before the server starts:
+    #  - the first admin: an empty data folder boots into an interactive setup
+    #    wizard, so this runs upstream's own non-interactive `silverbullet setup`
+    #    (its scriptable twin) to create a `freeshard-system` admin for the
+    #    sidecar plus a space at `/`;
+    #  - the OIDC provider: the Dashboard only activates one after an
+    #    interactive browser sign-in test, and authentication.json is read once
+    #    at boot, so it is written here from the shard's OIDC client.
+    # Every value is checked before writing, because the server refuses to boot
+    # on an invalid authentication.json. Always exits 0: at worst SilverBullet
+    # starts without SSO (or in its setup wizard), never not at all.
+    # The authentication.json shape (revision/enabled/active/draft/testedRevision,
+    # camelCase provider fields) is SilverBullet's internal format, pinned to
+    # 3.0.1 (server/src/auth/oidc/store.rs); verify it on every version bump.
+    silverbullet-seed:
+        restart: "no"
+        image: ghcr.io/silverbulletmd/silverbullet:3.0.1-slim
+        container_name: silverbullet-seed
+        volumes:
+        - "{{ fs.app_data }}/data:/data"
+        environment:
+        - SYSTEM_USERNAME=freeshard-system
+        - SYSTEM_PASSWORD={{ secret('system_password') }}
+        - SPACE_NAME=Notes
+        - PROVIDER_ID=3495addc-c58b-4245-89ac-ca34a083f327
+        - CENTRAL_ORIGIN=https://silverbullet.{{ portal.domain }}
+        - OIDC_ISSUER={{ oidc.issuer }}
+        - OIDC_CLIENT_ID={{ oidc.client_id }}
+        - OIDC_CLIENT_SECRET={{ oidc.client_secret }}
+        - BUTTON_LABEL=Login with Shard
+        entrypoint: ["/bin/bash", "-c"]
+        # Every `$` is doubled to `$$`: Docker Compose interpolates `$VAR`
+        # before the shell runs.
+        command:
+        - |
+          set -u
+          DATA=/data
+          mkdir -p "$$DATA"
+          OWNER="$$(stat -c '%u:%g' "$$DATA")"
+          if [ ! -e "$$DATA/users.json" ]; then
+            if /silverbullet setup "$$DATA" --admin "$$SYSTEM_USERNAME:$$SYSTEM_PASSWORD" --space "$$SPACE_NAME" --at /; then
+              chown -R "$$OWNER" "$$DATA"
+              echo "seed: provisioned the data folder with $$SYSTEM_USERNAME and space '$$SPACE_NAME'"
+            else
+              echo "seed: silverbullet setup failed; SilverBullet will start in its setup wizard"
+            fi
+          else
+            echo "seed: users.json present; data folder already provisioned"
+          fi
+          URL_RE='^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$$'
+          ORIGIN_RE='^https://[A-Za-z0-9.-]+(:[0-9]+)?$$'
+          TOKEN_RE='^[A-Za-z0-9._~-]+$$'
+          if ! [[ "$$OIDC_ISSUER" =~ $$URL_RE && "$$CENTRAL_ORIGIN" =~ $$ORIGIN_RE \
+                  && "$$OIDC_CLIENT_ID" =~ $$TOKEN_RE && "$$OIDC_CLIENT_SECRET" =~ $$TOKEN_RE \
+                  && "$$PROVIDER_ID" =~ $$TOKEN_RE ]]; then
+            echo "seed: OIDC client missing or not HTTPS; leaving authentication.json unchanged"
+            exit 0
+          fi
+          TMP="$$DATA/.authentication.json.seed"
+          umask 077
+          cat > "$$TMP" <<JSON
+          {
+            "revision": 1,
+            "enabled": true,
+            "active": {
+              "providerId": "$$PROVIDER_ID",
+              "issuer": "$$OIDC_ISSUER",
+              "centralOrigin": "$$CENTRAL_ORIGIN",
+              "clientId": "$$OIDC_CLIENT_ID",
+              "clientSecret": "$$OIDC_CLIENT_SECRET",
+              "workspaceDomain": "",
+              "buttonLabel": "$$BUTTON_LABEL"
+            },
+            "draft": null,
+            "testedRevision": null
+          }
+          JSON
+          if cmp -s "$$TMP" "$$DATA/authentication.json"; then
+            rm -f "$$TMP"
+            echo "seed: authentication.json already matches the shard's OIDC client"
+          else
+            chown "$$OWNER" "$$TMP"
+            mv "$$TMP" "$$DATA/authentication.json"
+            echo "seed: wrote authentication.json for the shard's OIDC client"
+          fi
+          exit 0
+        networks:
+        - silverbullet
+
+    # Long-lived sidecar: provisions the shard owner as a SilverBullet SSO admin
+    # whose expected email is the owner's verified email, so the owner's first
+    # "Login with Shard" binds to it. See apps/silverbullet/sidecar/.
+    silverbullet-sidecar:
+        restart: always
+        image: ghcr.io/freeshardbase/silverbullet-sidecar:0.1.0
+        container_name: silverbullet-sidecar
+        depends_on:
+            silverbullet:
+                condition: service_healthy
+        environment:
+        - SILVERBULLET_URL=http://silverbullet:3000
+        - CORE_URL=http://shard_core
+        - SYSTEM_USERNAME=freeshard-system
+        - SYSTEM_PASSWORD={{ secret('system_password') }}
+        - PROVIDER_ID=3495addc-c58b-4245-89ac-ca34a083f327
+        - OWNER_USERNAME=owner
+        networks:
+        - portal
+        - silverbullet
