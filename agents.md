@@ -160,6 +160,10 @@ Templates use Jinja-like `{{ variable }}` syntax. Variables are replaced at inst
 | `{{ fs.app_data }}` | App-specific persistent storage path | `/data/apps/my-app` |
 | `{{ fs.all_app_data }}` | Parent directory of all app data | `/data/apps` |
 | `{{ fs.shared }}` | Shared directory for inter-app data | `/data/shared` |
+| `{{ secret('name') }}` | Per-app, per-shard secret; minted once and persisted on first use, stable across renders | `aB3...` (32 chars) |
+| `{{ oidc.client_id }}` / `{{ oidc.client_secret }}` / `{{ oidc.issuer }}` | OIDC client the shard registers for this app; only populated when `app_meta.json` declares an `oidc` block and the shard has the provider enabled | — |
+
+Use `secret('name')` for any value that must be unguessable and distinct per shard (DB passwords, admin credentials, session-signing keys) instead of deriving it from a public value like `portal.id`. Referencing the same name twice in one template yields the same value, so a credential shared between two services (e.g. an app and its sidecar) stays consistent.
 
 ### Minimal Template (simple single-container app)
 
@@ -479,12 +483,11 @@ Rules for such a bootstrap, so the exception stays safe:
 
 ### Consumers
 
-`apps/immich/sidecar/` is a real long-lived consumer: it pushes the shard's
-OIDC settings into Immich's stored system config and keeps the owner's account
-email equal to their verified email, so Immich's native by-email auto-link
-fires on the owner's first OIDC login. It is paired with the one-time DB
-bootstrap described above. Paperless-ngx's equivalent auto-link sidecar lands
-separately.
+The sidecars patch an app's admin account to the shard owner's verified
+email so the app's native OIDC auto-link fires on first login.
+`apps/paperless-ngx/sidecar/` and `apps/immich/sidecar/` are both real,
+long-lived consumers that also reconcile existing shards, not just fresh
+installs. Immich's is paired with the one-time DB bootstrap described above.
 
 ## Version Updates
 
