@@ -49,7 +49,7 @@ services:
     # every version bump.
     silverbullet-sidecar:
         restart: always
-        image: ghcr.io/freeshardbase/silverbullet-sidecar:0.1.0
+        image: ghcr.io/freeshardbase/silverbullet-sidecar:0.1.1
         container_name: silverbullet-sidecar
         depends_on:
             silverbullet:
