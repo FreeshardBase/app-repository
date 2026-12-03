@@ -8,6 +8,9 @@ services:
         restart: always
         image: ghcr.io/silverbulletmd/silverbullet:3.0.1-slim
         container_name: silverbullet
+        depends_on:
+            silverbullet-init:
+                condition: service_completed_successfully
         volumes:
         - "{{ fs.app_data }}/data:/data"
         environment:
@@ -25,31 +28,53 @@ services:
         - portal
         - silverbullet
 
-    # Long-lived sidecar (apps/silverbullet/sidecar/). Each pass, in order:
-    #  1. writes authentication.json (the active OIDC provider) into the data
-    #     folder from the shard's OIDC client, only when it differs. The
-    #     Dashboard only activates a provider after an interactive browser
-    #     sign-in test, so this one step is a file write, not an API call.
-    #     Values are validated first: SilverBullet refuses to boot on an
-    #     invalid file, so an unusable client (a disable_ssl dev shard's
-    #     http:// issuer) leaves the file alone and SilverBullet runs
-    #     without SSO;
-    #  2. if SilverBullet is in its first-run setup mode (empty data folder),
-    #     completes setup through its own setup API with a freeshard-system
-    #     admin and a space at /. SilverBullet then switches to its normal
-    #     mode without a restart and reads authentication.json at that
-    #     moment, which is why step 1 comes first;
-    #  3. provisions the shard owner as an SSO admin whose expected email is
-    #     the owner's verified email, so the owner's first "Login with Shard"
-    #     binds to it.
-    # Outside setup mode SilverBullet reads authentication.json only at
-    # start, so a rewrite (a changed OIDC client) takes effect at its next
-    # start. The authentication.json format is SilverBullet-internal and
-    # pinned to 3.0.1 (see desired_auth_settings in sidecar.py); verify it on
-    # every version bump.
+    # Both services below run the sidecar image (apps/silverbullet/sidecar/).
+    #
+    # SilverBullet reads authentication.json (its active OIDC provider) only
+    # at start, or at the moment first-run setup completes. The shard's OIDC
+    # client can change between starts: uninstall deletes it, the data folder
+    # survives, and reinstall registers a new client_id. So the file is
+    # written at exactly those two moments, never while SilverBullet runs:
+    #  - silverbullet-init, before every SilverBullet start, syncs it to the
+    #    current client when the data folder is already set up. A fresh folder
+    #    is left empty: authentication.json alone boots SilverBullet into its
+    #    legacy-migration flow instead of setup mode. It always exits 0, so a
+    #    sign-in problem never keeps SilverBullet from starting;
+    #  - silverbullet-sidecar, in first-run setup mode, writes it and then
+    #    completes setup with a freeshard-system admin and a space at /.
+    # Values are validated first: SilverBullet refuses to boot on an invalid
+    # file, so an unusable client (a disable_ssl dev shard's http:// issuer)
+    # leaves the file alone and SilverBullet runs without SSO. A file, not an
+    # API call, because the Dashboard only activates a provider after an
+    # interactive browser sign-in test.
+    #
+    # silverbullet-sidecar also provisions the shard owner as an SSO admin
+    # whose expected email is the owner's verified email, so the owner's first
+    # "Login with Shard" binds to it.
+    #
+    # The authentication.json format is SilverBullet-internal and pinned to
+    # 3.0.1 (see desired_auth_settings in sidecar.py); verify it on every
+    # version bump.
+    silverbullet-init:
+        restart: "no"
+        image: ghcr.io/freeshardbase/silverbullet-sidecar:0.1.2
+        container_name: silverbullet-init
+        command: ["init"]
+        network_mode: none
+        volumes:
+        - "{{ fs.app_data }}/data:/data"
+        environment:
+        - DATA_DIR=/data
+        - PROVIDER_ID=3495addc-c58b-4245-89ac-ca34a083f327
+        - CENTRAL_ORIGIN=https://silverbullet.{{ portal.domain }}
+        - OIDC_ISSUER={{ oidc.issuer }}
+        - OIDC_CLIENT_ID={{ oidc.client_id }}
+        - OIDC_CLIENT_SECRET={{ oidc.client_secret }}
+        - BUTTON_LABEL=Login with Shard
+
     silverbullet-sidecar:
         restart: always
-        image: ghcr.io/freeshardbase/silverbullet-sidecar:0.1.1
+        image: ghcr.io/freeshardbase/silverbullet-sidecar:0.1.2
         container_name: silverbullet-sidecar
         depends_on:
             silverbullet:

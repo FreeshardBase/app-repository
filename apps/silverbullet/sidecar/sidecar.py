@@ -1,25 +1,33 @@
 #!/usr/bin/env python3
-"""SilverBullet provisioning sidecar (long-lived).
+"""SilverBullet provisioning sidecar.
 
-Brings a fresh SilverBullet 3 data folder up to a shard-ready state and keeps
-the shard owner's account in step with core. Each reconcile pass, in order:
+One image, two modes, wired as two compose services:
 
-1. **Sign-in provider.** Write ``authentication.json`` (SilverBullet's active
-   OIDC provider) into the data folder from the shard's OIDC client, only when
-   the file on disk differs. This is the one thing done as a file rather than
-   through SilverBullet's API: the Dashboard only activates a provider after an
+``init`` (one-shot, runs before SilverBullet starts)
+   **Sign-in provider.** If the data folder is already set up, bring
+   ``authentication.json`` (SilverBullet's active OIDC provider) in line with
+   the shard's current OIDC client, only when the file on disk differs.
+   Outside setup mode SilverBullet reads that file only at start, so this is
+   the one moment a changed client (e.g. a new client_id after an app
+   reinstall, while the data folder survived) can take effect. A file rather
+   than an API call: the Dashboard only activates a provider after an
    interactive browser sign-in test, so there is no unattended API path.
    SilverBullet refuses to boot on an invalid ``authentication.json``, so every
    value is validated first and an unusable OIDC client (e.g. a dev shard's
-   ``http://`` issuer) leaves the file alone.
-2. **First admin.** An empty data folder boots SilverBullet into setup mode.
-   When it is there, complete setup through its own setup API with a
-   ``freeshard-system`` local admin and a space at ``/``. On completion
-   SilverBullet hot-swaps into its multi-space stack without a restart and
-   reads ``authentication.json`` at that moment, which is why step 1 comes
-   first. Outside setup mode SilverBullet only reads ``authentication.json``
-   at start, so a later rewrite takes effect at its next start.
-3. **Owner account.** SilverBullet 3 never enrolls an unknown OIDC user and
+   ``http://`` issuer) leaves the file alone. An unconfigured folder is left
+   untouched: a folder holding only ``authentication.json`` boots SilverBullet
+   into its legacy-migration flow. Always exits 0, since SilverBullet waits
+   for it and a sign-in problem must never keep the app from starting.
+
+default (long-lived, runs once SilverBullet is healthy), each pass in order:
+
+1. **First admin.** An empty data folder boots SilverBullet into setup mode.
+   When it is there, write ``authentication.json`` and then complete setup
+   through its own setup API with a ``freeshard-system`` local admin and a
+   space at ``/``. On completion SilverBullet hot-swaps into its multi-space
+   stack without a restart and reads ``authentication.json`` at that moment,
+   which is why the file is written first.
+2. **Owner account.** SilverBullet 3 never enrolls an unknown OIDC user and
    never attaches an OIDC identity to an existing local account: an admin has
    to create an SSO account up front, naming the email the provider will vouch
    for. Signed in as ``freeshard-system``, reconcile the owner's SSO admin
@@ -140,7 +148,7 @@ def normalize_email(email: str) -> str:
     return f"{local}@{domain.lower()}"
 
 
-# --- 1. authentication.json ----------------------------------------------------
+# --- authentication.json ------------------------------------------------------
 
 
 def _https_url_problem(value: str, origin_only: bool) -> str | None:
@@ -262,42 +270,28 @@ def _remove_auth_file() -> None:
         pass
 
 
-def sync_auth_file(setup_mode: bool) -> None:
-    """Step 1: bring authentication.json in line with the shard's OIDC client."""
+def sync_auth_file() -> None:
+    """Bring authentication.json in line with the shard's OIDC client."""
     desired, problem = desired_auth_settings()
     if desired is None:
-        log.error("shard OIDC client unusable (%s); leaving %s unchanged, Login with Shard stays off",
-                  problem, AUTH_FILE)
+        log.error("shard OIDC client unusable (%s); leaving %s unchanged", problem, AUTH_FILE)
         return
-
-    if not setup_mode and not _is_configured():
-        # SilverBullet boots a folder that has files but no spaces.json into
-        # its legacy-migration flow (bin/silverbullet/src/boot.rs, detect), so
-        # an authentication.json alone in an unconfigured folder turns the
-        # next start into a migration wizard. Only write it right before
-        # setup completes; see complete_setup for the rollback.
-        _clear_stranded_auth_file()
-        return
-
     if _read_auth_file() == desired:
         log.info("%s already matches the shard's OIDC client", AUTH_FILE)
         return
     _write_auth_file(desired)
-    if setup_mode:
-        log.info("wrote %s for the shard's OIDC client", AUTH_FILE)
-    else:
-        log.info("wrote %s for the shard's OIDC client; SilverBullet reads it at its next start",
-                 AUTH_FILE)
+    log.info("wrote %s for the shard's OIDC client", AUTH_FILE)
 
 
 def _clear_stranded_auth_file() -> None:
     """SilverBullet is neither configured nor in setup mode.
 
-    That is the migration flow, which is what an earlier pass's
-    authentication.json causes if SilverBullet restarted before setup
-    completed. If that file is all the folder holds, removing it lets the next
-    start boot into setup mode again. Anything else in the folder is not ours
-    to touch.
+    SilverBullet boots a folder that has files but no spaces.json into its
+    legacy-migration flow (bin/silverbullet/src/boot.rs, detect). That is what
+    an earlier pass's authentication.json causes if SilverBullet restarted
+    before setup completed. If that file is all the folder holds, removing it
+    lets the next start boot into setup mode again. Anything else in the
+    folder is not ours to touch.
     """
     entries = [e for e in os.listdir(DATA_DIR) if not e.startswith(".")]
     if entries == [AUTH_FILE]:
@@ -312,7 +306,7 @@ def _clear_stranded_auth_file() -> None:
     )
 
 
-# --- 2. first admin ------------------------------------------------------------
+# --- 1. first admin -----------------------------------------------------------
 
 
 def in_setup_mode() -> bool:
@@ -327,7 +321,7 @@ def in_setup_mode() -> bool:
 
 
 def complete_setup() -> None:
-    """Step 2: create the ``freeshard-system`` admin and a space at ``/``.
+    """Step 1: create the ``freeshard-system`` admin and a space at ``/``.
 
     Body shape: ``SetupRequest``/``FirstSpace`` in server/src/multi/setup.rs.
     The same request ``silverbullet setup <folder> --admin u:p --space Notes
@@ -356,7 +350,7 @@ def complete_setup() -> None:
     log.info("completed SilverBullet setup with admin %s and space '%s' at /", SYSTEM_USERNAME, SPACE_NAME)
 
 
-# --- 3. owner account ----------------------------------------------------------
+# --- 2. owner account ---------------------------------------------------------
 
 
 class Session:
@@ -454,18 +448,33 @@ def reconcile_owner(session: Session) -> None:
     log.info("re-enrolled unbound SSO account %s for the owner's current verified email", OWNER_USERNAME)
 
 
-# --- the pass ------------------------------------------------------------------
+# --- the pass -----------------------------------------------------------------
 
 
 def reconcile(session: Session) -> None:
-    setup_mode = in_setup_mode()
-    sync_auth_file(setup_mode)
-    if setup_mode:
+    if in_setup_mode():
+        sync_auth_file()
         complete_setup()
+    elif not _is_configured():
+        _clear_stranded_auth_file()
     reconcile_owner(session)
 
 
-def main() -> int:
+def init() -> int:
+    """The ``init`` mode: one pass over authentication.json, always exit 0."""
+    try:
+        if _is_configured():
+            sync_auth_file()
+        else:
+            log.info("data folder not set up yet; %s is written when setup completes", AUTH_FILE)
+    # Any failure, not just I/O: SilverBullet waits for this container to exit
+    # 0, and a sign-in problem must not keep the app from starting.
+    except Exception as exc:
+        log.error("could not sync %s; leaving it unchanged: %s", AUTH_FILE, exc)
+    return 0
+
+
+def run() -> int:
     if not SYSTEM_PASSWORD or not PROVIDER_ID:
         log.error("SYSTEM_PASSWORD and PROVIDER_ID must be set; refusing to run")
         return 1
@@ -480,5 +489,14 @@ def main() -> int:
         time.sleep(POLL_INTERVAL_SECONDS)
 
 
+def main(args: list[str]) -> int:
+    if args == ["init"]:
+        return init()
+    if args:
+        log.error("unknown arguments %s; expected none or 'init'", args)
+        return 1
+    return run()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

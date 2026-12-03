@@ -2,11 +2,12 @@
 
 Run: python3 -m unittest -v (from this directory).
 
-Each test drives reconcile() against a fake that models SilverBullet 3.0.1's
-setup API, Dashboard login and admin users API (status codes and body shapes
-as observed against the real server) plus core's owner endpoint, with a temp
-directory standing in for the data folder, then asserts the side effects a
-real pass would produce.
+The long-lived mode's tests drive reconcile() against a fake that models
+SilverBullet 3.0.1's setup API, Dashboard login and admin users API (status
+codes and body shapes as observed against the real server) plus core's owner
+endpoint; the init mode's tests call main(["init"]). A temp directory stands
+in for the data folder, and each test asserts the side effects a real run
+would produce.
 """
 import json
 import os
@@ -15,6 +16,7 @@ import stat
 import tempfile
 import unittest
 import urllib.parse
+from unittest import mock
 
 import sidecar
 
@@ -273,16 +275,19 @@ class ReconcileTest(SidecarTestCase):
         self.assertEqual(backend.users["owner"]["sso"]["expectedEmail"], "new@example.com")
 
 
-class AuthFileTest(SidecarTestCase):
-    """Step 1 in a configured folder, SilverBullet in normal mode."""
+class InitTest(SidecarTestCase):
+    """The init mode, run before SilverBullet starts."""
+
+    def run_init(self):
+        self.assertEqual(sidecar.main(["init"]), 0)
 
     def test_written_when_missing(self):
         with self.assertLogs("silverbullet-sidecar", "INFO") as logs:
-            self.run_pass(FakeSilverBullet(owner_email=None))
+            self.run_init()
         self.assertEqual(self.auth_file(), expected_auth())
         mode = os.stat(os.path.join(self.data, "authentication.json")).st_mode
         self.assertEqual(stat.S_IMODE(mode), 0o600)
-        self.assertTrue(any("reads it at its next start" in line for line in logs.output), logs.output)
+        self.assertTrue(any("wrote authentication.json" in line for line in logs.output), logs.output)
         # No temp file left behind.
         self.assertEqual(sorted(os.listdir(self.data)), ["authentication.json", "users.json"])
 
@@ -290,20 +295,34 @@ class AuthFileTest(SidecarTestCase):
         # Same content, different formatting: compared as JSON, not as bytes.
         original = json.dumps(expected_auth(), separators=(",", ":")).encode()
         self.put("authentication.json", original.decode())
-        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.run_init()
         self.assertEqual(self.auth_bytes(), original)
 
-    def test_rewritten_when_different(self):
-        self.put("authentication.json", json.dumps(expected_auth(clientSecret="old-secret")))
-        self.run_pass(FakeSilverBullet(owner_email=None))
+    def test_stale_client_from_a_previous_install_is_replaced(self):
+        # Uninstall deletes the shard's OIDC client, the data folder survives,
+        # reinstall registers a new client_id.
+        self.put("authentication.json", json.dumps(expected_auth(clientId="cid_deleted", clientSecret="old")))
+        self.run_init()
         self.assertEqual(self.auth_file(), expected_auth())
 
     def test_rewritten_when_corrupt(self):
         self.put("authentication.json", "{not json")
-        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.run_init()
         self.assertEqual(self.auth_file(), expected_auth())
 
-    def test_unusable_oidc_values_never_write(self):
+    def test_fresh_folder_is_left_empty(self):
+        # authentication.json alone would boot SilverBullet into its
+        # legacy-migration flow instead of setup mode.
+        os.unlink(os.path.join(self.data, "users.json"))
+        self.run_init()
+        self.assertEqual(os.listdir(self.data), [])
+
+    def test_missing_data_folder_exits_0(self):
+        self.patch("DATA_DIR", os.path.join(self.data, "absent"))
+        self.run_init()
+        self.assertFalse(os.path.exists(os.path.join(self.data, "absent")))
+
+    def test_unusable_oidc_values_exit_0_and_never_write(self):
         cases = {
             "http issuer (disable_ssl dev shard)": {"OIDC_ISSUER": "http://abc123.freeshard.cloud/core/public/oidc"},
             "empty issuer": {"OIDC_ISSUER": ""},
@@ -331,19 +350,62 @@ class AuthFileTest(SidecarTestCase):
                     for name, value in overrides.items():
                         self.patch(name, value)
                     with self.assertLogs("silverbullet-sidecar", "ERROR"):
-                        self.run_pass(FakeSilverBullet(owner_email=None))
+                        self.run_init()
                     self.assertEqual(self.auth_bytes(), None if start is None else start.encode())
                     for name in overrides:
                         self.patch(name, OIDC.get(name, PROVIDER))
 
+    def test_write_failure_exits_0_and_leaves_the_file(self):
+        stale = json.dumps(expected_auth(clientId="cid_deleted"))
+        self.put("authentication.json", stale)
+        refuse = mock.patch.object(sidecar.os, "chown", side_effect=PermissionError("chown refused"))
+        with refuse, self.assertLogs("silverbullet-sidecar", "ERROR") as logs:
+            self.run_init()
+        self.assertTrue(any("chown refused" in line for line in logs.output), logs.output)
+        self.assertEqual(self.auth_bytes(), stale.encode())
+        self.assertEqual(sorted(os.listdir(self.data)), ["authentication.json", "users.json"])
+
+    def test_unexpected_error_exits_0(self):
+        def boom():
+            raise ValueError("unexpected")
+
+        self.patch("desired_auth_settings", boom)
+        with self.assertLogs("silverbullet-sidecar", "ERROR"):
+            self.run_init()
+
     def test_https_central_origin_with_trailing_slash_is_accepted(self):
         self.patch("CENTRAL_ORIGIN", OIDC["CENTRAL_ORIGIN"] + "/")
-        self.run_pass(FakeSilverBullet(owner_email=None))
+        self.run_init()
         self.assertEqual(self.auth_file(), expected_auth(centralOrigin=OIDC["CENTRAL_ORIGIN"] + "/"))
+
+    def test_init_needs_no_system_password(self):
+        self.patch("SYSTEM_PASSWORD", "")
+        self.run_init()
+        self.assertEqual(self.auth_file(), expected_auth())
+
+    def test_unknown_mode_is_refused(self):
+        with self.assertLogs("silverbullet-sidecar", "ERROR"):
+            self.assertEqual(sidecar.main(["bogus"]), 1)
+
+
+class NormalModeAuthFileTest(SidecarTestCase):
+    """The long-lived mode in a configured folder, SilverBullet running normally."""
+
+    def test_stale_auth_file_is_not_rewritten(self):
+        # SilverBullet would not reread it until its next start; the init
+        # mode owns that.
+        stale = json.dumps(expected_auth(clientId="cid_deleted"))
+        self.put("authentication.json", stale)
+        self.run_pass(FakeSilverBullet(owner_email="max@example.com"))
+        self.assertEqual(self.auth_bytes(), stale.encode())
+
+    def test_missing_auth_file_is_not_written(self):
+        self.run_pass(FakeSilverBullet(owner_email="max@example.com"))
+        self.assertIsNone(self.auth_bytes())
 
 
 class SetupTest(SidecarTestCase):
-    """Step 2: a fresh data folder, SilverBullet in setup mode."""
+    """Step 1: a fresh data folder, SilverBullet in setup mode."""
 
     def setUp(self):
         super().setUp()
