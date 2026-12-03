@@ -328,6 +328,12 @@ change. The workflow will refuse to publish a version tag that already
 exists in the registry, so publishing a change requires bumping `VERSION`
 first.
 
+Bump `VERSION` in the same PR that changes the sidecar's files. The workflow
+also publishes on pull requests, so a PR can be smoke-tested with its real
+image, and it refuses a second push of the same tag with different content.
+A follow-up commit that changes the sidecar again on an open PR therefore
+needs another bump too.
+
 ### Compose wiring contract
 
 An app that adopts a sidecar wires it into its own
@@ -352,6 +358,19 @@ settings:
   sidecar's own loop still needs to tolerate the app being briefly
   unreachable afterwards (a restart, maintenance, etc.) — see the exit/log
   contract below for how that failure gets handled.
+
+**Config the app reads only at startup goes in a one-shot init service the
+app depends on, not in the sidecar's live loop.** If the sidecar writes a
+file the app reads only when it boots (SilverBullet's `authentication.json`
+is one), run that write in a one-shot service from the same image, with
+`restart: "no"`, and give the app
+`depends_on: { <init-service>: { condition: service_completed_successfully } }`.
+The init service always exits 0 (log the failure instead), so it never
+blocks the app from starting. The reason: uninstalling an app deletes its
+OIDC client on the shard but keeps its data folder, and a reinstall
+registers a new client. A sidecar that rewrites the file after the app has
+booted leaves the app on the deleted client (`invalid_client` at sign-in)
+until its next restart. See `apps/silverbullet/` for the reference.
 
 Example (one-shot):
 
