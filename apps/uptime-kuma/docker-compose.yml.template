@@ -9,5 +9,7 @@ services:
         container_name: uptime-kuma
         volumes:
         - "{{ fs.app_data }}/data:/app/data"
+        environment:
+        - UPTIME_KUMA_DB_TYPE=sqlite
         networks:
         - portal
