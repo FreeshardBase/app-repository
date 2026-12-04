@@ -60,7 +60,7 @@
       "Uptime Kuma is a self-hosted monitoring tool that checks whether your websites, servers, and services are up and alerts you when they go down. It supports HTTP(S), TCP, ping, DNS, Docker container, and push-based checks, with 20-second check intervals.",
       "It includes a reactive dashboard, certificate-expiry tracking, and public status pages you can map to a custom domain. Notifications can be sent through Telegram, Discord, Slack, email, and over 90 other services."
     ],
-    "hint": "Uptime Kuma manages its own login; create the admin account on first visit. Since pairing already restricts access to this app, you can optionally turn off its built-in login under Settings > Security > Disable Auth. Status pages (e.g. /status/yourpage) are reachable by anyone, not just paired devices, so only monitors you mark public inside a status page's own settings are ever shown to outside visitors.",
+    "hint": "Uptime Kuma manages its own login; create the admin account on first visit. You can optionally turn off its built-in login under Settings > Security > Disable Auth, but note that this does more than skip the login screen: it auto-logs in every connection as the admin account, with no credential check. Status pages (e.g. /status/yourpage) are reachable by anyone, not just paired devices, so only monitors you mark public inside a status page's own settings are ever shown to outside visitors.",
     "is_featured": false
   }
 }
