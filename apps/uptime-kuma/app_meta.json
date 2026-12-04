@@ -22,6 +22,33 @@
     },
     "/api/status-page/": {
       "access": "public"
+    },
+    "/assets/": {
+      "access": "public"
+    },
+    "/icon.svg": {
+      "access": "public"
+    },
+    "/icon.png": {
+      "access": "public"
+    },
+    "/icon-192x192.png": {
+      "access": "public"
+    },
+    "/icon-512x512.png": {
+      "access": "public"
+    },
+    "/apple-touch-icon.png": {
+      "access": "public"
+    },
+    "/favicon.ico": {
+      "access": "public"
+    },
+    "/manifest.json": {
+      "access": "public"
+    },
+    "/serviceWorker.js": {
+      "access": "public"
     }
   },
   "lifecycle": {
