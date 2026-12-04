@@ -1,0 +1,33 @@
+{
+  "v": "1.2",
+  "app_version": "2.5.13",
+  "name": "uptime-kuma",
+  "pretty_name": "Uptime Kuma",
+  "icon": "icon.svg",
+  "homepage": "https://github.com/louislam/uptime-kuma",
+  "upstream_repo": "https://github.com/louislam/uptime-kuma",
+  "entrypoints": [
+    {
+      "container_name": "uptime-kuma",
+      "container_port": 3001,
+      "entrypoint_port": "http"
+    }
+  ],
+  "paths": {
+    "": {
+      "access": "private"
+    }
+  },
+  "lifecycle": {
+    "always_on": true
+  },
+  "store_info": {
+    "description_short": "A fancy, self-hosted uptime and status-page monitoring tool.",
+    "description_long": [
+      "Uptime Kuma is a self-hosted monitoring tool that checks whether your websites, servers, and services are up and alerts you when they go down. It supports HTTP(S), TCP, ping, DNS, Docker container, and push-based checks, with 20-second check intervals.",
+      "It includes a reactive dashboard, certificate-expiry tracking, and public status pages you can map to a custom domain. Notifications can be sent through Telegram, Discord, Slack, email, and over 90 other services."
+    ],
+    "hint": "Uptime Kuma manages its own login; create the admin account on first visit. Since pairing already restricts access to this app, you can optionally turn off its built-in login under Settings > Security > Disable Auth.",
+    "is_featured": false
+  }
+}
