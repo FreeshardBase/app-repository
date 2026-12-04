@@ -32,3 +32,9 @@ An app with a public ingestion endpoint (webhook, analytics beacon, IoT message)
 
 **Fix:** set `lifecycle: { "always_on": true }` whenever any path is `public` and receives traffic at unpredictable times, not just the already-named IoT/messaging bucket. Precedent: `umami`'s `/api/send` beacon endpoint.
 
+## A public feature path doesn't cover its own static assets
+
+Making one feature's path `public` (e.g. a status page, a public dashboard) is not enough if the whole app is a single-page app served by one catch-all static middleware mounted at the site root. The feature's own route only returns the page shell; the compiled JS/CSS bundle and root-level icons/manifest files it references (`/assets/*.js`, `/icon.svg`, `/favicon.ico`, `/manifest.json`, etc.) live under separate paths that stay `private` by default — an unpaired visitor gets a 403 on the bundle and sees a broken/blank page instead of the feature.
+
+**Fix:** check how the app serves its frontend (e.g. `express.static`/`expressStaticGzip` mounted at `/` in the server source) and read its HTML template (e.g. `index.html`) for every root-level asset it references. Add the bundle directory (commonly `/assets/`) and each referenced root file as its own `public` path entry — don't guess the list, enumerate it from the upstream `public/`-style source directory. Precedent: `uptime-kuma`'s `/status/` status pages, which needed `/assets/`, `/icon.svg`, `/icon.png`, `/icon-192x192.png`, `/icon-512x512.png`, `/apple-touch-icon.png`, `/favicon.ico`, `/manifest.json`, and `/serviceWorker.js` added alongside `/status/` and `/api/status-page/` before an unpaired visitor could actually see a shared status page.
+
