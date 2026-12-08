@@ -1,0 +1,39 @@
+{
+  "v": "1.2",
+  "app_version": "0.98.1",
+  "name": "docmost",
+  "pretty_name": "Docmost",
+  "icon": "icon.png",
+  "homepage": "https://docmost.com",
+  "upstream_repo": "https://github.com/docmost/docmost",
+  "entrypoints": [
+    {
+      "container_name": "docmost",
+      "container_port": 3000,
+      "entrypoint_port": "http"
+    }
+  ],
+  "paths": {
+    "": {
+      "access": "public"
+    }
+  },
+  "lifecycle": {
+    "always_on": false,
+    "idle_time_for_shutdown": 3600
+  },
+  "minimum_portal_size": "s",
+  "minimum_freeshard_version": ">=0.41.3",
+  "store_info": {
+    "description_short": "Open-source collaborative wiki and documentation platform, an alternative to Confluence and Notion.",
+    "description_long": [
+      "Docmost is an open-source, self-hostable collaborative wiki and documentation platform, positioned as an alternative to Confluence and Notion. It supports real-time multi-user editing, nested page hierarchies organized into spaces, full-text search, and diagram embedding.",
+      "The free, self-hosted Community edition covers core collaboration, spaces, and search. Paid Business and Enterprise tiers (billed per seat, not required for self-hosting) add SSO, granular page permissions, AI-assisted editing, a Confluence importer, audit logs, and compliance features — none of which are necessary to run the open-source core."
+    ],
+    "hint": [
+      "This app is public (not behind shard pairing) so your invited collaborators can log in with their own Docmost account, without being paired to this shard themselves.",
+      "On first visit, Docmost shows its own setup screen to create the workspace and owner account. Complete it promptly: the setup screen is reachable by anyone who finds the URL until the first workspace is created, after which it permanently refuses to run again.",
+      "Docmost has no public self-registration — the only way for anyone else to get an account is for the admin to invite them by email (Settings → Members → Invite), so access stays invite-only by design."
+    ]
+  }
+}
