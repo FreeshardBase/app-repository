@@ -33,7 +33,7 @@
     "hint": [
       "This app is public (not behind shard pairing) so your invited collaborators can log in with their own Docmost account, without being paired to this shard themselves.",
       "On first visit, Docmost shows its own setup screen to create the workspace and owner account. Complete it promptly: the setup screen is reachable by anyone who finds the URL until the first workspace is created, after which it permanently refuses to run again.",
-      "Docmost has no public self-registration — the only way for anyone else to get an account is for the admin to invite them (Settings → Members → Invite), so access stays invite-only by design. Shards don't send email reliably, so don't count on the invite email arriving: instead, after creating the invite, use its 'Copy invite link' action and share that link yourself (chat, messenger, etc.) — Docmost supports this natively for exactly this case."
+      "To invite someone: Settings → Members → Invite, enter their email, then open that pending invite's ⋮ menu and use 'Copy link' to share it directly."
     ]
   }
 }
