@@ -1,0 +1,50 @@
+version: '3.5'
+
+networks:
+  portal:
+    external: true
+  docmost:
+
+services:
+  docmost:
+    image: docmost/docmost:0.98.1
+    container_name: docmost
+    restart: always
+    user: "0:0"
+    depends_on:
+      - docmost-postgres
+      - docmost-redis
+    volumes:
+      - "{{ fs.app_data }}/storage:/app/data/storage"
+    environment:
+      - APP_URL=https://docmost.{{ portal.domain }}
+      - APP_SECRET={{ secret('app_secret') }}
+      - DATABASE_URL=postgresql://docmost:{{ secret('db_password') }}@docmost-postgres:5432/docmost
+      - REDIS_URL=redis://docmost-redis:6379
+      - DISABLE_TELEMETRY=true
+    networks:
+      - portal
+      - docmost
+
+  docmost-postgres:
+    image: postgres:18
+    container_name: docmost-postgres
+    restart: always
+    volumes:
+      - "{{ fs.app_data }}/postgres:/var/lib/postgresql"
+    environment:
+      - POSTGRES_DB=docmost
+      - POSTGRES_USER=docmost
+      - POSTGRES_PASSWORD={{ secret('db_password') }}
+    networks:
+      - docmost
+
+  docmost-redis:
+    image: redis:8
+    container_name: docmost-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - "{{ fs.app_data }}/redis:/data"
+    networks:
+      - docmost
