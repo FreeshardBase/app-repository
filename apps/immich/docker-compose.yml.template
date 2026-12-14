@@ -88,7 +88,7 @@ services:
     # NOTE: the Immich DB schema below (table `api_key`, its `key`/`permissions`
     # columns, the `user` table and its `isAdmin`/`createdAt`/`deletedAt` columns,
     # and the key stored as the raw SHA-256 digest in a bytea column) is Immich's
-    # internal schema, pinned here to v3.3.6. If a future image changes it, this
+    # internal schema, pinned here to v3.4.2. If a future image changes it, this
     # job logs the error and exits 0 (ON_ERROR_STOP=0 + `exit 0`); auto-link on
     # existing shards is delayed until the schema is re-checked, Immich itself is
     # unaffected.

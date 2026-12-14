@@ -1,6 +1,6 @@
 {
   "v": "1.1",
-  "app_version": "v0.8.1",
+  "app_version": "v0.9.1",
   "name": "kitchenowl",
   "pretty_name": "KitchenOwl",
   "icon": "icon.png",
@@ -8,7 +8,7 @@
   "entrypoints": [
     {
       "container_name": "kitchenowl",
-      "container_port": 80,
+      "container_port": 8080,
       "entrypoint_port": "http"
     }
   ],
