@@ -1,0 +1,23 @@
+# Files als FreeShard-App (Release, #424; Vorlage aus #423). Gerendert von shard_core util.py render_docker_compose_template.
+# image: setzt build.sh package ein, nur als <REGISTRY>@sha256:<digest> des gebauten Images.
+# Kein user: (Files chownt /data als root und wechselt auf uid 1000), keine Traefik-Labels (Routing per File-Provider).
+networks:
+  portal:
+    external: true
+
+services:
+  files:
+    restart: always
+    image: ghcr.io/shardwright/files@sha256:152731fdf62f0b33f7a6aadf932ca60e1c00686f17491c87f33bd4ca9e0bf3a7
+    container_name: files
+    volumes:
+      - "{{ fs.app_data }}:/data"
+    environment:
+      FILES_PUBLIC_URL: "https://files.{{ portal.domain }}"
+      FILES_ENCRYPTION_KEY: "{{ secret('encryption_key') }}"
+      FILES_SESSION_SECRET: "{{ secret('session_secret') }}"
+      FILES_OIDC_ISSUER: "{{ oidc.issuer }}"
+      FILES_OIDC_CLIENT_ID: "{{ oidc.client_id }}"
+      FILES_OIDC_CLIENT_SECRET: "{{ oidc.client_secret }}"
+    networks:
+      - portal
