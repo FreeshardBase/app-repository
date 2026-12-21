@@ -7,7 +7,7 @@ networks:
 
 services:
   docmost:
-    image: docmost/docmost:0.98.1
+    image: docmost/docmost:0.98.2
     container_name: docmost
     restart: always
     user: "0:0"
