@@ -520,6 +520,12 @@ Flow on a single run:
 4. Skill opens a PR; GH `preview` job builds `updated_apps.zip`, uploads to `app-store/updates/<iso-ts>/updated_apps.zip`, comments the URL.
 5. User downloads bundle, smoke-installs on a fresh shard, merges PR.
 
+### How updates reach shards
+
+App updates on a shard are manual. Merging a PR publishes the new versions to the app store and changes nothing on any shard. The shard owner sees the update in the shard UI (Sundial) and has to click to apply it; applying it reinstalls the app from the store entry, keeping its data.
+
+Sundial offers an update only when the installed `app_version` differs from the store's. A fix that changes an app's config but keeps `app_version` (a port, a path, an env var) therefore reaches new installs only: shards that already installed that version are never offered it. Sundial shows Reinstall only for an app in `error` state, so an app that is `running` but broken stays broken until the owner reinstalls it through the API (`POST /core/protected/apps/<name>/reinstall`) or the next upstream release bumps `app_version`. Weigh this before merging a version bump that might need a follow-up fix.
+
 ### Smoke-testing a bundle
 
 `update/smoke_test.py <bundle>` runs step 5 unattended against a throwaway shard:
