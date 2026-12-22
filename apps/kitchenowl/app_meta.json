@@ -8,7 +8,7 @@
   "entrypoints": [
     {
       "container_name": "kitchenowl",
-      "container_port": 80,
+      "container_port": 8080,
       "entrypoint_port": "http"
     }
   ],
