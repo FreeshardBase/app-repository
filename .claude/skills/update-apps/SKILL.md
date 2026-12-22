@@ -157,6 +157,15 @@ EOF
 )"
 ```
 
+Then close every older app-updates PR that is still open. There is only ever one open app-updates PR: each run branches off `main` and bumps every outdated app, so the new PR supersedes any older one. Close only after the new PR exists, so a failed `gh pr create` leaves the old one in place.
+
+```bash
+NEW=$(gh pr view "updates/$TS" --json number --jq .number)
+gh pr list --state open --limit 100 --json number,headRefName \
+  --jq ".[] | select(.headRefName | startswith(\"updates/\")) | select(.number != $NEW) | .number" \
+  | while read -r n; do gh pr close "$n" --comment "Superseded by #$NEW."; done
+```
+
 ### 8. Smoke-test the bundle on a trial shard
 
 `update/smoke_test.py` does the whole post-PR check unattended: assign a trial shard,
@@ -241,6 +250,7 @@ Per-app table: `[AUTO]` / `[REVIEW]` / `[ERROR]`, current → new, reason. Note 
 
 - The `update.py apply` step runs `docker compose pull --dry-run` and aborts on failure; failed apps appear in `git status` as uncommitted edits if the abort path leaves them so — the skill's apply loop should `git checkout -- apps/<app>` to clean.
 - The skill never auto-merges. The PR stays open for the user to inspect and merge; step 8 replaces the manual smoke install, it does not replace the user's judgement about merging.
+- Merging updates no shard: each owner applies updates by hand in the shard UI, and a later fix that keeps `app_version` is never offered to shards already on that version. See "How updates reach shards" in `agents.md`.
 - The smoke test is deliberately not a CI job: a run takes tens of minutes and consumes a standby shard.
 - Storage path `app-store/updates/$TS/updated_apps.zip` is deterministic; PR number is NOT in the URL — it is unknown when the PR description is written.
 - Recurring `apply` pull failures are registry lag, not bad versions — record as errors and continue, don't retry:
