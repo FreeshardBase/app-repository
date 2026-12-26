@@ -14,6 +14,7 @@ apps/
     .env                           # Optional, for complex multi-service apps
 inactive_apps/
   template/                        # Skeleton for new apps
+  <app-name>/                      # Apps retired from the store
 blocked_apps/
   README.md                        # Schema + procedure
   <app-name>.md                    # One file per analysed-and-blocked app
@@ -24,7 +25,9 @@ update.py                          # Checks GitHub releases for version updates
 
 Retiring an app from the store means `git mv apps/<name> inactive_apps/<name>`:
 the store build only reads `apps/`, so the app stops being published, while its
-files stay for a later re-add. Shards that already installed it are untouched.
+files stay for a later re-add. Shards that already installed it are untouched, but
+they can no longer update or reinstall it from the store, and the blobs already
+published stay in storage.
 
 `blocked_apps/` documents candidates that were researched but did not
 pass the inclusion criteria (non-FOSS license, no Docker image, paid
