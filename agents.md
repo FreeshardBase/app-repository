@@ -22,6 +22,10 @@ build_store_data.py                # Builds store_metadata.json and zip files
 update.py                          # Checks GitHub releases for version updates
 ```
 
+Retiring an app from the store means `git mv apps/<name> inactive_apps/<name>`:
+the store build only reads `apps/`, so the app stops being published, while its
+files stay for a later re-add. Shards that already installed it are untouched.
+
 `blocked_apps/` documents candidates that were researched but did not
 pass the inclusion criteria (non-FOSS license, no Docker image, paid
 tier, etc.). See `blocked_apps/README.md` for the file schema. Written
@@ -624,7 +628,7 @@ moving to — worth doing whenever an app's supporting image looks old (2026-08-
 on `redis:6.2-alpine` while upstream had long since moved to `valkey:9`; titra is still on
 `mongo:5.0` against upstream's `mongo:7.0`).
 
-Wired: immich, etherpad, paperless-ngx, titra. Deliberately NOT wired (and why):
+Wired: immich, paperless-ngx, titra. Deliberately NOT wired (and why):
 - `affine` — uses the mutable `:stable` tag, `check()` raises `NotImplementedError`; no version
   detection, so the diff never runs.
 - `joplin-server` — `OptOut` (manual updates); the diff never runs.
