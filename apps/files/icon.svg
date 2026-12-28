@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64">
   <title>Files</title>
-  <rect width="64" height="64" rx="14" fill="#2f6fd6"/>
-  <path d="M12 20a4 4 0 0 1 4-4h11l5 5h16a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#ffffff" fill-opacity="0.4"/>
-  <path d="M12 28a4 4 0 0 1 4-4h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#ffffff"/>
-  <path d="M25 37.5l7-7 7 7M32 30.5v13" fill="none" stroke="#2f6fd6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="fi-body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f80d0"/><stop offset="1" stop-color="#278c98"/></linearGradient>
+    <linearGradient id="fi-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#156a72"/><stop offset="1" stop-color="#0b4b52"/></linearGradient>
+    <linearGradient id="fi-curl" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#a6eef2"/><stop offset="1" stop-color="#7fd2ee"/></linearGradient>
+    <linearGradient id="fi-flap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#19c0cf"/><stop offset="1" stop-color="#0a9fbd"/></linearGradient>
+    <linearGradient id="fi-shR" gradientUnits="userSpaceOnUse" x1="256" y1="0" x2="366" y2="0"><stop offset="0" stop-color="#06222b" stop-opacity="0.2"/><stop offset="0.4" stop-color="#06222b" stop-opacity="0.080"/><stop offset="1" stop-color="#06222b" stop-opacity="0"/></linearGradient><linearGradient id="fi-shB" gradientUnits="userSpaceOnUse" x1="0" y1="312" x2="0" y2="422"><stop offset="0" stop-color="#06222b" stop-opacity="0.2"/><stop offset="0.4" stop-color="#06222b" stop-opacity="0.080"/><stop offset="1" stop-color="#06222b" stop-opacity="0"/></linearGradient><radialGradient id="fi-shC" gradientUnits="userSpaceOnUse" cx="256" cy="312" r="110"><stop offset="0" stop-color="#06222b" stop-opacity="0.2"/><stop offset="0.4" stop-color="#06222b" stop-opacity="0.080"/><stop offset="1" stop-color="#06222b" stop-opacity="0"/></radialGradient>
+    <clipPath id="fi-page"><path d="M256 96 H438 A34 34 0 0 1 472 130 V402 A34 34 0 0 1 438 436 H74 A34 34 0 0 1 40 402 V312 Z"/></clipPath>
+  </defs>
+  <rect x="46" y="136" width="284" height="224" rx="22" fill="url(#fi-back)"/>
+  <path d="M256 96 H438 A34 34 0 0 1 472 130 V402 A34 34 0 0 1 438 436 H74 A34 34 0 0 1 40 402 V312 Z" fill="url(#fi-body)"/>
+  <g clip-path="url(#fi-page)"><rect x="226" y="282" width="30" height="30" fill="#06222b" fill-opacity="0.2"/><rect x="256" y="96" width="110" height="216" fill="url(#fi-shR)"/><rect x="40" y="312" width="216" height="110" fill="url(#fi-shB)"/><rect x="256" y="312" width="110" height="110" fill="url(#fi-shC)"/></g>
+  <path d="M40 312 L256 96 V282 A30 30 0 0 1 226 312 Z" fill="url(#fi-flap)"/>
+  <path d="M40 312 L256 96 C209.5 193.5 157.3 285.3 40 312 Z" fill="url(#fi-curl)"/>
 </svg>
