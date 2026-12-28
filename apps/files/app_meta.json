@@ -1,6 +1,6 @@
 {
   "v": "1.2",
-  "app_version": "1.0.0",
+  "app_version": "1.3.1",
   "name": "files",
   "pretty_name": "Files",
   "icon": "icon.svg",
@@ -19,6 +19,12 @@
     "/s/": {
       "access": "public"
     },
+    "/r/": {
+      "access": "public"
+    },
+    "/dav": {
+      "access": "public"
+    },
     "/assets/": {
       "access": "public"
     }
@@ -32,7 +38,7 @@
     "always_on": false,
     "idle_time_for_shutdown": 3600
   },
-  "minimum_freeshard_version": ">=0.42.0",
+  "minimum_freeshard_version": ">=0.47.0",
   "store_info": {
     "description_short": "Your own file storage on your shard: upload, organize, preview and share files.",
     "description_long": [
@@ -41,7 +47,7 @@
       "See previews and thumbnails of your files without downloading them.",
       "Share a file or folder with anyone through a public link."
     ],
-    "hint": "Public links can be opened by anyone who has the link, without signing in.",
+    "hint": "Public links can be opened by anyone who has the link, without signing in. Anyone with a file request link can upload files to your shard without signing in.",
     "is_featured": false
   }
 }
