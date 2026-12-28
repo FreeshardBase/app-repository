@@ -1,0 +1,47 @@
+{
+  "v": "1.2",
+  "app_version": "1.0.0",
+  "name": "files",
+  "pretty_name": "Files",
+  "icon": "icon.svg",
+  "upstream_repo": "https://github.com/FreeshardBase/files",
+  "entrypoints": [
+    {
+      "container_name": "files",
+      "container_port": 3005,
+      "entrypoint_port": "http"
+    }
+  ],
+  "paths": {
+    "": {
+      "access": "private"
+    },
+    "/s/": {
+      "access": "public"
+    },
+    "/assets/": {
+      "access": "public"
+    }
+  },
+  "oidc": {
+    "redirect_uris": [
+      "https://files.{{ portal.domain }}/auth/callback"
+    ]
+  },
+  "lifecycle": {
+    "always_on": false,
+    "idle_time_for_shutdown": 3600
+  },
+  "minimum_freeshard_version": ">=0.42.0",
+  "store_info": {
+    "description_short": "Your own file storage on your shard: upload, organize, preview and share files.",
+    "description_long": [
+      "Files keeps your documents, photos and other files on your own shard. You sign in with your shard account, no separate password needed.",
+      "Upload and download files, create folders, and rename, move or copy files and folders. Deleted items go to the trash first, so you can restore them.",
+      "See previews and thumbnails of your files without downloading them.",
+      "Share a file or folder with anyone through a public link."
+    ],
+    "hint": "Public links can be opened by anyone who has the link, without signing in.",
+    "is_featured": false
+  }
+}
