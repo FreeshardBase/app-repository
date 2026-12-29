@@ -14,6 +14,7 @@ apps/
     .env                           # Optional, for complex multi-service apps
 inactive_apps/
   template/                        # Skeleton for new apps
+  <app-name>/                      # Apps retired from the store
 blocked_apps/
   README.md                        # Schema + procedure
   <app-name>.md                    # One file per analysed-and-blocked app
@@ -21,6 +22,12 @@ justfile                           # `just new-app <name>` scaffolds a new app
 build_store_data.py                # Builds store_metadata.json and zip files
 update.py                          # Checks GitHub releases for version updates
 ```
+
+Retiring an app from the store means `git mv apps/<name> inactive_apps/<name>`:
+the store build only reads `apps/`, so the app stops being published, while its
+files stay for a later re-add. Shards that already installed it are untouched, but
+they can no longer update or reinstall it from the store, and the blobs already
+published stay in storage.
 
 `blocked_apps/` documents candidates that were researched but did not
 pass the inclusion criteria (non-FOSS license, no Docker image, paid
@@ -624,7 +631,7 @@ moving to — worth doing whenever an app's supporting image looks old (2026-08-
 on `redis:6.2-alpine` while upstream had long since moved to `valkey:9`; titra is still on
 `mongo:5.0` against upstream's `mongo:7.0`).
 
-Wired: immich, etherpad, paperless-ngx, titra. Deliberately NOT wired (and why):
+Wired: immich, paperless-ngx, titra. Deliberately NOT wired (and why):
 - `affine` — uses the mutable `:stable` tag, `check()` raises `NotImplementedError`; no version
   detection, so the diff never runs.
 - `joplin-server` — `OptOut` (manual updates); the diff never runs.
